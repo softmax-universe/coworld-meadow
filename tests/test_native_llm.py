@@ -135,7 +135,9 @@ def test_parse_reply_accepts_single_markdown_fence_without_inventing_actions():
     assert parse_reply('{"harvest": 1} prose after', 0, config) is None
     assert parse_reply('{"harvest": 1}\n{"harvest": 2}', 0, config) is None
     assert parse_reply('```json\n{"harvest": 1}\n```\n```json\n{"harvest": 2}\n```', 0, config) is None
-    assert parse_reply('Here is my move:\n```json\n{"harvest": 1}\n```', 0, config) is None
+    commentary_fenced = parse_reply('Here is my move:\n```json\n{"harvest": 1}\n```', 0, config)
+    assert commentary_fenced is not None and commentary_fenced.harvest == 1
+    assert parse_reply('Consider {"harvest": 2}\n```json\n{"harvest": 1}\n```', 0, config) is None
 
 
 def test_manifest_registers_native_model_player_and_certification_baselines():
@@ -289,7 +291,7 @@ def test_self_sanction_records_exact_engine_error_in_private_attempt(monkeypatch
 @pytest.mark.parametrize(
     "reply_text,expected_code",
     [
-        ('SECRET_MODEL_TOKEN\n```json\n{"harvest": 1}\n```', "not-single-json-object"),
+        ('SECRET_MODEL_TOKEN {"harvest": 1}', "not-single-json-object"),
         ('{"harvest": 1, "SECRET_MODEL_TOKEN": "value"}', "unexpected-action-fields"),
         ('{"harvest": 1, "sanction": 0}', "invalid-sanction-target"),
         ('{"harvest": 1, "sanction": "SECRET_MODEL_TOKEN"}', "invalid-sanction-target"),
