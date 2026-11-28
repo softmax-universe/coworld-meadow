@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -33,26 +34,31 @@ def sanitize_error(text: str, *, limit: int = 200) -> str:
     return " ".join(text.split())[:limit]
 
 
+_FENCE_RE = re.compile(r"```([a-zA-Z0-9_+-]*)[ \t]*(?:\r?\n)([\s\S]*?)```")
+
+
 def parse_json_object(raw: str) -> dict:
-    """Parse bare JSON or a single fenced JSON object; raise ValueError on failure."""
+    """Parse bare JSON or a unique fenced JSON object (allowing surrounding commentary); raise ValueError on failure."""
     text = raw.strip()
     if not text:
         raise ValueError("empty reply")
-    if text.startswith("```"):
-        header, sep, rest = text.partition("\n")
-        if not sep:
+    if "```" in text:
+        matches = list(_FENCE_RE.finditer(text))
+        outside = _FENCE_RE.sub(" ", text).strip()
+        if "```" in outside:
             raise ValueError("unclosed code fence")
-        fence_lang = header[3:].strip().lower()
+        if len(matches) == 0:
+            raise ValueError("unclosed code fence")
+        if len(matches) > 1:
+            raise ValueError("multiple code fences")
+        fence_lang = matches[0].group(1).strip().lower()
         if fence_lang not in {"", "json"}:
             raise ValueError(
                 f"unsupported code fence language: {sanitize_error(fence_lang, limit=32)}"
             )
-        if not rest.endswith("```"):
-            raise ValueError("unclosed code fence")
-        inner = rest[:-3]
-        if "```" in inner:
-            raise ValueError("multiple code fences")
-        text = inner.strip()
+        if "{" in outside or "}" in outside:
+            raise ValueError("reply is not a single JSON object")
+        text = matches[0].group(2).strip()
     if not (text.startswith("{") and text.endswith("}")):
         raise ValueError("reply is not a single JSON object")
     try:
